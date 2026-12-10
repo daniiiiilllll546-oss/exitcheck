@@ -90,7 +90,7 @@ def request(url, headers=None, body=None, tries=4):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, body, head), timeout=30) as r:
                 return json.load(r)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (OSError) as e:
             code = getattr(e, "code", None)  # None: dropped connection, no HTTP answer
             if code not in (None, 429, 500, 502, 503, 504) or attempt == tries - 1:
                 raise
@@ -141,7 +141,7 @@ def rpc(method, params):
             if "error" in reply:
                 raise ValueError("rpc %s: %s" % (method, reply["error"].get("message")))
             return reply["result"]
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError):
             if i == len(urls) - 1:
                 raise
 
@@ -158,7 +158,7 @@ def jupiter(path, body=None):
         except ValueError:
             text = "HTTP %d" % e.code
         return None, re.sub(r"[^\w .:,-]", "", str(text))[:80]
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+    except (OSError, ValueError) as e:
         return None, "network: %s" % type(e).__name__
 
 
@@ -292,7 +292,7 @@ def removals(pool, now):
         got = market("/networks/solana/pools/%s/liquidity_events?kind=remove&per_page=50" % pool["address"], pro_only=True)
     except LookupError as e:
         return None, str(e)
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+    except (OSError, ValueError) as e:
         return None, "request failed (%s)" % getattr(e, "code", type(e).__name__)
     events = []
     for item in got.get("data") or []:
@@ -368,7 +368,7 @@ def sell(h, owner, usdc_price):
         return
     try:
         sim_err, logs, units = simulate(built["swapTransaction"])
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError) as e:
         h["sim"] = "simulation request failed (%s)" % getattr(e, "code", type(e).__name__)
         h["sim_side"] = "unknown"
         return
@@ -422,7 +422,7 @@ def check_wallet(owner, max_holdings=MAX_HOLDINGS, dust=DUST_USD, now=None):
     mints = [h["mint"] for h in held]
     try:
         price = prices(sorted(set(mints + [USDC])))
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+    except (OSError, ValueError) as e:
         price = {}
         errors.append("prices: %s" % getattr(e, "code", type(e).__name__))
     for h in held:
@@ -441,12 +441,12 @@ def check_wallet(owner, max_holdings=MAX_HOLDINGS, dust=DUST_USD, now=None):
     if targets:
         try:
             pools = pools_for(targets)
-        except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        except (OSError, ValueError) as e:
             errors.append("pools: %s" % getattr(e, "code", type(e).__name__))
         try:
             details = mint_details(targets)
             epoch = rpc("getEpochInfo", [])["epoch"]
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+        except (OSError, ValueError, KeyError) as e:
             errors.append("mint accounts: %s" % getattr(e, "code", type(e).__name__))
     for h in checked:
         attrs, pool = pools.get(h["mint"], ({}, None))
@@ -673,12 +673,12 @@ def watch_pass(now=None):
     for owner in state["wallets"]:
         try:
             observations += wallet_observations(owner, now)[1]
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+        except (OSError, ValueError, KeyError) as e:
             failures.append("wallet %s: %s" % (short(owner), getattr(e, "code", type(e).__name__)))
     for entry in state["pools"]:
         try:
             observations.append(probe_pool(entry, now))
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+        except (OSError, ValueError, KeyError) as e:
             failures.append("pool %s: %s" % (short(entry["pool"]), getattr(e, "code", type(e).__name__)))
     alerts = []
     for obs in observations:
@@ -741,7 +741,7 @@ def grade(now=None, fetch=ohlcv):
         else:
             try:
                 change = outcome(fetch(o["pool"], cache), parse_time(o["at"]))
-            except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError):
                 change = None
             row["change"] = change
             if change is None:

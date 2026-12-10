@@ -237,4 +237,25 @@ assert x.mcp_reply(call)["result"]["isError"]
 assert "error" in x.mcp_reply({"id": 4, "method": "nope"}) and x.mcp_reply({"method": "x"}) is None
 json.dumps(x.mcp_reply(call))
 
+# a read timeout is socket.timeout, which is not TimeoutError on Python 3.9: it must be retried, not crash
+import importlib, socket, urllib.request
+fresh = importlib.reload(x)
+tries = []
+
+
+def slow(*a, **k):
+    tries.append(1)
+    raise socket.timeout("The read operation timed out")
+
+
+real_open, real_sleep = urllib.request.urlopen, fresh.time.sleep
+urllib.request.urlopen, fresh.time.sleep = slow, lambda s: None
+try:
+    fresh.request("https://example.invalid", tries=3)
+    raise AssertionError("should fail after retries")
+except OSError:
+    assert len(tries) == 3
+finally:
+    urllib.request.urlopen, fresh.time.sleep = real_open, real_sleep
+
 print("ok")
